@@ -1,0 +1,2138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Turbina Pelton — Visualización CAD 3D</title>
+    <meta
+      name="description"
+      content="Animación de ingeniería CAD en corte interno de turbina Pelton con cucharas dobles, eje de transmisión multiplicador y rotor del generador."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+        }
+      }
+    </script>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow: hidden;
+        background-color: #ffffff;
+        color: #0f172a;
+        font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+      }
+
+      .app-root {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+        background: #ffffff;
+      }
+
+      #canvas-mount {
+        width: 100%;
+        height: 100%;
+        cursor: grab;
+      }
+
+      #canvas-mount:active {
+        cursor: grabbing;
+      }
+
+      .font-mono-tabular {
+        font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Top-left CAD Header */
+      .cad-header {
+        position: fixed;
+        top: 20px;
+        left: 24px;
+        z-index: 10;
+        max-width: 440px;
+        pointer-events: none;
+      }
+
+      .cad-title {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: #0f172a;
+      }
+
+      .cad-specs {
+        margin-top: 4px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px 8px;
+        font-size: 12px;
+        color: #64748b;
+      }
+
+      .cad-metrics {
+        margin-top: 8px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        font-size: 12px;
+        color: #334155;
+      }
+
+      .cad-metrics strong {
+        font-weight: 500;
+        color: #0f172a;
+      }
+
+      .sep-muted {
+        color: #cbd5e1;
+      }
+
+      /* Collapsible Bottom Control Dock */
+      .dock-wrapper {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 16px;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 0 12px;
+        pointer-events: none;
+        transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .dock-wrapper.collapsed {
+        transform: translateY(calc(100% - 36px));
+      }
+
+      .dock-toggle {
+        pointer-events: auto;
+        margin-bottom: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border: 1px solid #e2e8f0;
+        border-bottom: none;
+        border-radius: 8px 8px 0 0;
+        background: #ffffff;
+        color: #475569;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .dock-toggle:hover {
+        color: #0f172a;
+      }
+
+      .dock-panel {
+        pointer-events: auto;
+        width: 100%;
+        max-width: min(940px, 95vw);
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.96);
+        padding: 12px;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.09);
+      }
+
+      .mode-tabs {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+        padding: 4px;
+        border-radius: 8px;
+        background: #f1f5f9;
+      }
+
+      @media (min-width: 640px) {
+        .mode-tabs {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+
+      .mode-tab {
+        min-height: 38px;
+        padding: 6px 10px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: #475569;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+      }
+
+      .mode-tab:hover {
+        color: #0f172a;
+      }
+
+      .mode-tab.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      .dock-footer {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #f1f5f9;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      @media (min-width: 768px) {
+        .dock-footer {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+      }
+
+      .mode-info {
+        min-width: 0;
+        flex: 1;
+      }
+
+      .mode-info-top {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #1e293b;
+      }
+
+      .mode-info-title {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .mode-stage {
+        font-size: 11px;
+        font-weight: 500;
+        color: #075985;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .mode-desc {
+        margin: 3px 0 0;
+        font-size: 11px;
+        color: #64748b;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 6px 12px;
+        border: none;
+        border-radius: 8px;
+        background: #0f172a;
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .btn-primary:hover {
+        background: #1e293b;
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 6px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #ffffff;
+        color: #334155;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .btn-secondary:hover {
+        background: #f8fafc;
+        color: #0f172a;
+      }
+
+      .speed-group {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 8px;
+        background: #f1f5f9;
+      }
+
+      .speed-btn {
+        min-height: 32px;
+        padding: 4px 8px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: #475569;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .speed-btn:hover {
+        color: #0f172a;
+      }
+
+      .speed-btn.active {
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      }
+
+      .cutaway-label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+        padding: 4px 10px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        background: #f8fafc;
+        font-size: 12px;
+        color: #334155;
+        white-space: nowrap;
+      }
+
+      input[type="range"].cad-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 80px;
+        height: 4px;
+        border-radius: 9999px;
+        background: #cbd5e1;
+        outline: none;
+      }
+
+      input[type="range"].cad-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 9999px;
+        background: #3b6e8c;
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.3);
+        cursor: pointer;
+      }
+
+      .cutaway-pct {
+        width: 32px;
+        text-align: right;
+        font-size: 11px;
+        color: #64748b;
+      }
+
+      .context-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        padding: 24px;
+        text-align: center;
+        font-size: 14px;
+        color: #334155;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-root">
+      <div id="canvas-mount" aria-label="Visor CAD 3D interactivo de turbina Pelton"></div>
+
+      <div id="context-fallback" class="context-fallback">
+        El contexto gráfico WebGL se ha suspendido temporalmente. Recarga la página para reanudar la vista 3D.
+      </div>
+
+      <!-- Minimal Top-Left Unboxed CAD Header -->
+      <header class="cad-header">
+        <h1 class="cad-title">Turbina Pelton · Ensamble CAD</h1>
+        <div class="cad-specs">
+          <span>16 cucharas dobles</span>
+          <span aria-hidden="true">·</span>
+          <span>Relación 1:5</span>
+          <span aria-hidden="true">·</span>
+          <span>Rotor síncrono 8 polos</span>
+        </div>
+        <div class="cad-metrics font-mono-tabular">
+          <span>Rodete <strong id="rpm-runner">240</strong> rpm</span>
+          <span class="sep-muted" aria-hidden="true">/</span>
+          <span>Generador <strong id="rpm-generator">0</strong> rpm</span>
+        </div>
+      </header>
+
+      <!-- Collapsible Bottom Control Dock -->
+      <div id="dock-wrapper" class="dock-wrapper">
+        <button id="dock-toggle" type="button" class="dock-toggle" aria-expanded="true">
+          <span id="dock-toggle-text">▾ Ocultar controles</span>
+        </button>
+
+        <div class="dock-panel">
+          <div class="mode-tabs" role="tablist" aria-label="Modos de visualización CAD">
+            <button type="button" role="tab" class="mode-tab active" data-mode="mode1" aria-selected="true">
+              Modo 1 · Turbina y cucharas
+            </button>
+            <button type="button" role="tab" class="mode-tab" data-mode="mode2" aria-selected="false">
+              Modo 2 · Eje y transmisión
+            </button>
+            <button type="button" role="tab" class="mode-tab" data-mode="mode3" aria-selected="false">
+              Modo 3 · Rotor generador
+            </button>
+            <button type="button" role="tab" class="mode-tab" data-mode="integral" aria-selected="false">
+              Integral · Corte completo
+            </button>
+          </div>
+
+          <div class="dock-footer">
+            <div class="mode-info">
+              <div class="mode-info-top">
+                <span id="mode-title" class="mode-info-title">Modo 1 — Turbina Pelton y cucharas</span>
+                <span class="sep-muted" aria-hidden="true">·</span>
+                <span id="mode-stage" class="mode-stage font-mono-tabular">Rodete Pelton activo · Eje interno en reposo</span>
+              </div>
+              <p id="mode-desc" class="mode-desc">
+                Chorro de agua a alta presión incide tangencialmente sobre las cucharas dobles haciendo girar el rodete mientras la carcasa azul-gris permanece cerrada.
+              </p>
+            </div>
+
+            <div class="controls-row">
+              <button id="btn-play" type="button" class="btn-primary">Pausar</button>
+
+              <div class="speed-group" role="group" aria-label="Velocidad de animación">
+                <button type="button" class="speed-btn font-mono-tabular" data-speed="0.5">0.5×</button>
+                <button type="button" class="speed-btn font-mono-tabular active" data-speed="1">1×</button>
+                <button type="button" class="speed-btn font-mono-tabular" data-speed="2">2×</button>
+              </div>
+
+              <label class="cutaway-label">
+                <span>Corte</span>
+                <input
+                  id="cutaway-slider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  value="0"
+                  aria-label="Apertura de corte CAD"
+                  class="cad-slider"
+                />
+                <span id="cutaway-pct" class="cutaway-pct font-mono-tabular">0%</span>
+              </label>
+
+              <button id="btn-reset" type="button" class="btn-secondary" title="Restablecer vista">
+                ↻ Vista
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+
+      // =========================================================
+      // 1. MODE CONFIGURATIONS
+      // =========================================================
+      const CUTAWAY_START_ANGLE = -0.26;
+      const CUTAWAY_SPAN_ANGLE = 2.09;
+      const CUTAWAY_END_ANGLE = CUTAWAY_START_ANGLE + CUTAWAY_SPAN_ANGLE;
+
+      const TURBINE_MODES = {
+        mode1: {
+          id: 'mode1',
+          title: 'Modo 1 — Turbina Pelton y cucharas',
+          description:
+            'Chorro de agua a alta presión incide tangencialmente sobre las cucharas dobles haciendo girar el rodete mientras la carcasa azul-gris permanece cerrada.',
+          camera: { position: [3.25, 1.45, 3.65], target: [0.0, -0.1, -0.55] },
+          shroudCutaway: 0,
+          generatorCutaway: 0,
+          showWaterJet: true,
+          spinInternalDrive: false,
+          highlightGenerator: false,
+        },
+        mode2: {
+          id: 'mode2',
+          title: 'Modo 2 — Movimiento interno del eje y transmisión',
+          description:
+            'Corte CAD de la carcasa frontal que revela el eje principal, rodamientos y tren de engranajes multiplicador de velocidad (relación 1:5) hacia el eje de salida.',
+          camera: { position: [2.65, 1.35, 1.25], target: [0.05, -0.05, -0.78] },
+          shroudCutaway: 1,
+          generatorCutaway: 0.35,
+          showWaterJet: false,
+          spinInternalDrive: true,
+          highlightGenerator: false,
+        },
+        mode3: {
+          id: 'mode3',
+          title: 'Modo 3 — Rotor del generador',
+          description:
+            'Acercamiento en corte interno dentro de la carcasa aleteada del generador: el eje de alta velocidad gira el rotor de 8 polos magnéticos dentro del estator bobinado.',
+          camera: { position: [1.95, 0.92, -1.05], target: [0.0, 0.0, -2.1] },
+          shroudCutaway: 0.3,
+          generatorCutaway: 1,
+          showWaterJet: false,
+          spinInternalDrive: true,
+          highlightGenerator: true,
+        },
+        integral: {
+          id: 'integral',
+          title: 'Vista Integral — Secuencia completa en corte interno',
+          description:
+            'Flujo secuencial completo: chorro tangencial en cucharas Pelton, transferencia de par por eje y engranajes multiplicadores 1:5, y giro del rotor del generador.',
+          camera: { position: [3.65, 1.65, 1.85], target: [0.0, -0.1, -1.05] },
+          shroudCutaway: 1,
+          generatorCutaway: 1,
+          showWaterJet: true,
+          spinInternalDrive: true,
+          highlightGenerator: true,
+        },
+      };
+
+      // =========================================================
+      // 2. PROCEDURAL PBR MATERIALS
+      // =========================================================
+      function createBrushedMetalTexture(size = 256, contrast = 28, horizontal = true) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#808080';
+        ctx.fillRect(0, 0, size, size);
+
+        for (let i = 0; i < size * 4; i++) {
+          const pos = Math.random() * size;
+          const delta = Math.round((Math.random() - 0.5) * contrast);
+          const val = Math.max(0, Math.min(255, 128 + delta));
+          ctx.fillStyle = `rgb(${val},${val},${val})`;
+          if (horizontal) ctx.fillRect(0, pos, size, 1);
+          else ctx.fillRect(pos, 0, 1, size);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 2);
+        return tex;
+      }
+
+      function createLaminationTexture() {
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+        for (let y = 0; y < 256; y += 4) {
+          ctx.fillStyle = y % 8 === 0 ? '#505a66' : '#2d3540';
+          ctx.fillRect(0, y, 64, 3);
+          ctx.fillStyle = '#1f252e';
+          ctx.fillRect(0, y + 3, 64, 1);
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(2, 6);
+        return tex;
+      }
+
+      function createSectionHatchTexture() {
+        const size = 128;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#8fa9be';
+        ctx.fillRect(0, 0, size, size);
+        ctx.strokeStyle = '#5c7890';
+        ctx.lineWidth = 2;
+        for (let i = -size; i < size * 2; i += 12) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i + size, size);
+          ctx.stroke();
+        }
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.repeat.set(4, 4);
+        return tex;
+      }
+
+      function createTurbineMaterials(maxAnisotropy, isSoftwareGl) {
+        const brushedTex = createBrushedMetalTexture(256, 36, true);
+        brushedTex.anisotropy = maxAnisotropy;
+        const radialBrushTex = createBrushedMetalTexture(256, 26, false);
+        radialBrushTex.anisotropy = maxAnisotropy;
+        const laminationTex = createLaminationTexture();
+        laminationTex.anisotropy = maxAnisotropy;
+        const hatchTex = createSectionHatchTexture();
+        hatchTex.anisotropy = maxAnisotropy;
+
+        return {
+          peltonBucket: new THREE.MeshPhysicalMaterial({
+            color: 0xbac0c8,
+            metalness: 0.86,
+            roughness: 0.25,
+            roughnessMap: brushedTex,
+            bumpMap: brushedTex,
+            bumpScale: 0.004,
+            clearcoat: 0.12,
+            clearcoatRoughness: 0.35,
+            envMapIntensity: 1.15,
+          }),
+          peltonHubFace: new THREE.MeshStandardMaterial({
+            color: 0xc2c8d0,
+            metalness: 0.82,
+            roughness: 0.3,
+            roughnessMap: radialBrushTex,
+            envMapIntensity: 1.05,
+          }),
+          peltonRimDark: new THREE.MeshStandardMaterial({
+            color: 0x262b33,
+            metalness: 0.55,
+            roughness: 0.52,
+            envMapIntensity: 0.8,
+          }),
+          boltSteel: new THREE.MeshStandardMaterial({
+            color: 0x4b535e,
+            metalness: 0.88,
+            roughness: 0.28,
+          }),
+          housingBlueGray: new THREE.MeshPhysicalMaterial({
+            color: 0x7393ac,
+            metalness: 0.22,
+            roughness: 0.44,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.45,
+            envMapIntensity: 0.95,
+            side: THREE.DoubleSide,
+          }),
+          housingShroudCutaway: new THREE.MeshPhysicalMaterial({
+            color: 0x7393ac,
+            metalness: 0.22,
+            roughness: 0.44,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.45,
+            envMapIntensity: 0.95,
+            transparent: false,
+            opacity: 1,
+            side: THREE.DoubleSide,
+          }),
+          housingGenCutaway: new THREE.MeshPhysicalMaterial({
+            color: 0x7393ac,
+            metalness: 0.22,
+            roughness: 0.44,
+            clearcoat: 0.2,
+            clearcoatRoughness: 0.45,
+            envMapIntensity: 0.95,
+            transparent: false,
+            opacity: 1,
+            side: THREE.DoubleSide,
+          }),
+          sectionCutFace: new THREE.MeshStandardMaterial({
+            color: 0xb6cadb,
+            map: hatchTex,
+            metalness: 0.35,
+            roughness: 0.45,
+            side: THREE.DoubleSide,
+          }),
+          cadEdgeLine: new THREE.LineBasicMaterial({
+            color: 0x1e293b,
+            transparent: true,
+            opacity: 0.22,
+          }),
+          cadCutEdgeLine: new THREE.LineBasicMaterial({
+            color: 0x0f172a,
+            transparent: true,
+            opacity: 0.45,
+          }),
+          shaftChrome: new THREE.MeshPhysicalMaterial({
+            color: 0xd8dde4,
+            metalness: 0.95,
+            roughness: 0.14,
+            anisotropy: isSoftwareGl ? 0 : 0.75,
+            envMapIntensity: 1.3,
+          }),
+          gearSteel: new THREE.MeshPhysicalMaterial({
+            color: 0xa4adb8,
+            metalness: 0.9,
+            roughness: 0.22,
+            roughnessMap: brushedTex,
+            envMapIntensity: 1.2,
+          }),
+          gearWebDark: new THREE.MeshStandardMaterial({
+            color: 0x525c68,
+            metalness: 0.75,
+            roughness: 0.42,
+          }),
+          bearingBronze: new THREE.MeshStandardMaterial({
+            color: 0xc49048,
+            metalness: 0.86,
+            roughness: 0.26,
+            envMapIntensity: 1.1,
+          }),
+          bearingBall: new THREE.MeshStandardMaterial({
+            color: 0xe2e8f0,
+            metalness: 0.96,
+            roughness: 0.1,
+            envMapIntensity: 1.4,
+          }),
+          statorLamination: new THREE.MeshStandardMaterial({
+            color: 0x4a5564,
+            map: laminationTex,
+            metalness: 0.7,
+            roughness: 0.4,
+            envMapIntensity: 0.9,
+          }),
+          copperWinding: new THREE.MeshPhysicalMaterial({
+            color: 0xcc6b35,
+            metalness: 0.9,
+            roughness: 0.22,
+            clearcoat: 0.28,
+            clearcoatRoughness: 0.25,
+            envMapIntensity: 1.25,
+          }),
+          rotorCore: new THREE.MeshStandardMaterial({
+            color: 0x626e7d,
+            metalness: 0.8,
+            roughness: 0.34,
+          }),
+          poleNorth: new THREE.MeshStandardMaterial({
+            color: 0xb94a3e,
+            metalness: 0.6,
+            roughness: 0.34,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+          }),
+          poleSouth: new THREE.MeshStandardMaterial({
+            color: 0x34679a,
+            metalness: 0.6,
+            roughness: 0.34,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+          }),
+          waterJet: new THREE.MeshPhysicalMaterial({
+            color: 0x38bdf8,
+            metalness: 0.05,
+            roughness: 0.08,
+            transparent: true,
+            opacity: 0.72,
+            transmission: isSoftwareGl ? 0 : 0.6,
+            ior: 1.333,
+            thickness: 0.3,
+            envMapIntensity: 1.4,
+            depthWrite: false,
+          }),
+          waterCore: new THREE.MeshBasicMaterial({
+            color: 0xe0f2fe,
+            transparent: true,
+            opacity: 0.85,
+          }),
+          waterDroplet: new THREE.MeshPhysicalMaterial({
+            color: 0x7dd3fc,
+            metalness: 0.05,
+            roughness: 0.12,
+            transparent: true,
+            opacity: 0.8,
+          }),
+          nozzleSteel: new THREE.MeshStandardMaterial({
+            color: 0x64748b,
+            metalness: 0.86,
+            roughness: 0.28,
+          }),
+        };
+      }
+
+      // =========================================================
+      // 3. PELTON RUNNER (16 DOUBLE-CUP SPOON BUCKETS + HUB)
+      // =========================================================
+      function createPeltonBucketGeometry() {
+        const nu = 36;
+        const nv = 22;
+        const height = 0.68;
+        const maxHalfZ = 0.36;
+
+        const getRadiusProfile = (u) => {
+          const absU = Math.abs(u);
+          const notch = 0.25 * Math.exp(-Math.pow(absU / 0.22, 2.2));
+          const edgeTaper = 0.18 * Math.pow(absU, 2.6);
+          return 1.0 - notch - edgeTaper;
+        };
+
+        const getHalfWidthAtV = (vNorm) => {
+          const neck = 0.42 + 0.58 * Math.sin(Math.min(1, vNorm * 1.15) * (Math.PI * 0.5));
+          const tipRound = 1.0 - 0.15 * Math.pow(Math.max(0, (vNorm - 0.7) / 0.3), 2);
+          return maxHalfZ * neck * tipRound;
+        };
+
+        const evalSurface = (u, vRaw) => {
+          const v = vRaw * getRadiusProfile(u);
+          const y = v * height;
+          const z = u * getHalfWidthAtV(vRaw);
+          const absU = Math.abs(u);
+          const cupDist = (absU - 0.52) / 0.48;
+          const vCenter = (vRaw - 0.52) / 0.48;
+          const radialEnvelope = Math.sin(Math.pow(vRaw, 0.85) * Math.PI);
+          const cupBowl = Math.max(0, 1.0 - (cupDist * cupDist * 0.95 + vCenter * vCenter * 0.85));
+          const splitter = 0.14 * Math.exp(-Math.pow(absU / 0.14, 2)) * (0.25 + 0.75 * radialEnvelope);
+          const rimLip = 0.08 * Math.pow(absU, 2.2) * radialEnvelope;
+          const sweepX = -0.14 * Math.pow(vRaw, 1.4);
+          const xFront = sweepX + splitter + rimLip - 0.21 * cupBowl;
+          const thickness =
+            0.038 +
+            0.055 * Math.pow(1 - vRaw, 1.6) +
+            0.035 * Math.exp(-Math.pow(absU / 0.2, 2)) * (1 - vRaw * 0.5);
+          const backDome = 0.045 * Math.pow(cupBowl, 0.75);
+          const xBack = xFront - thickness - backDome;
+          return { xFront, xBack, y, z };
+        };
+
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+        const gridCount = (nu + 1) * (nv + 1);
+
+        for (let iv = 0; iv <= nv; iv++) {
+          const vRaw = iv / nv;
+          for (let iu = 0; iu <= nu; iu++) {
+            const u = (iu / nu) * 2 - 1;
+            const p = evalSurface(u, vRaw);
+            positions.push(p.xFront, p.y, p.z);
+            uvs.push(iu / nu, vRaw);
+          }
+        }
+        for (let iv = 0; iv < nv; iv++) {
+          for (let iu = 0; iu < nu; iu++) {
+            const a = iv * (nu + 1) + iu;
+            const b = a + 1;
+            const c = (iv + 1) * (nu + 1) + iu;
+            const d = c + 1;
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+
+        const backOffset = gridCount;
+        for (let iv = 0; iv <= nv; iv++) {
+          const vRaw = iv / nv;
+          for (let iu = 0; iu <= nu; iu++) {
+            const u = (iu / nu) * 2 - 1;
+            const p = evalSurface(u, vRaw);
+            positions.push(p.xBack, p.y, p.z);
+            uvs.push(iu / nu, vRaw);
+          }
+        }
+        for (let iv = 0; iv < nv; iv++) {
+          for (let iu = 0; iu < nu; iu++) {
+            const a = backOffset + iv * (nu + 1) + iu;
+            const b = a + 1;
+            const c = backOffset + (iv + 1) * (nu + 1) + iu;
+            const d = c + 1;
+            indices.push(a, b, c, b, d, c);
+          }
+        }
+
+        const boundary = [];
+        for (let iu = 0; iu <= nu; iu++) boundary.push({ u: (iu / nu) * 2 - 1, vRaw: 0 });
+        for (let iv = 1; iv <= nv; iv++) boundary.push({ u: 1, vRaw: iv / nv });
+        for (let iu = nu - 1; iu >= 0; iu--) boundary.push({ u: (iu / nu) * 2 - 1, vRaw: 1 });
+        for (let iv = nv - 1; iv >= 1; iv--) boundary.push({ u: -1, vRaw: iv / nv });
+
+        const wallStart = positions.length / 3;
+        for (let i = 0; i <= boundary.length; i++) {
+          const pt = boundary[i % boundary.length];
+          const p = evalSurface(pt.u, pt.vRaw);
+          positions.push(p.xFront, p.y, p.z, p.xBack, p.y, p.z);
+          uvs.push(i / boundary.length, 0, i / boundary.length, 1);
+        }
+        for (let i = 0; i < boundary.length; i++) {
+          const f0 = wallStart + i * 2;
+          indices.push(f0, f0 + 1, f0 + 2, f0 + 1, f0 + 3, f0 + 2);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function createPeltonRunner(materials) {
+        const group = new THREE.Group();
+        const hubProfile = [
+          new THREE.Vector2(0.11, -0.18),
+          new THREE.Vector2(0.79, -0.18),
+          new THREE.Vector2(0.82, -0.14),
+          new THREE.Vector2(0.82, 0.14),
+          new THREE.Vector2(0.79, 0.18),
+          new THREE.Vector2(0.68, 0.18),
+          new THREE.Vector2(0.66, 0.14),
+          new THREE.Vector2(0.58, 0.14),
+          new THREE.Vector2(0.56, 0.12),
+          new THREE.Vector2(0.0, 0.12),
+        ];
+        const hubGeo = new THREE.LatheGeometry(hubProfile, 64);
+        hubGeo.rotateX(Math.PI / 2);
+
+        const hubMesh = new THREE.Mesh(hubGeo, materials.peltonHubFace);
+        hubMesh.castShadow = true;
+        hubMesh.receiveShadow = true;
+        group.add(hubMesh);
+
+        const rimRingMesh = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.042, 18, 64), materials.peltonRimDark);
+        rimRingMesh.position.z = 0.155;
+        rimRingMesh.castShadow = true;
+        group.add(rimRingMesh);
+
+        const innerBevelMesh = new THREE.Mesh(new THREE.TorusGeometry(0.57, 0.014, 12, 64), materials.peltonRimDark);
+        innerBevelMesh.position.z = 0.135;
+        group.add(innerBevelMesh);
+
+        group.add(new THREE.LineSegments(new THREE.EdgesGeometry(hubGeo, 28), materials.cadEdgeLine));
+
+        const collarGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.025, 24);
+        collarGeo.rotateX(Math.PI / 2);
+        const boltHeadGeo = new THREE.CylinderGeometry(0.044, 0.044, 0.036, 6);
+        boltHeadGeo.rotateX(Math.PI / 2);
+
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2 + Math.PI / 6;
+          const bx = Math.cos(angle) * 0.39;
+          const by = Math.sin(angle) * 0.39;
+          const collar = new THREE.Mesh(collarGeo, materials.peltonRimDark);
+          collar.position.set(bx, by, 0.12);
+          const bolt = new THREE.Mesh(boltHeadGeo, materials.boltSteel);
+          bolt.position.set(bx, by, 0.132);
+          bolt.castShadow = true;
+          group.add(collar, bolt);
+        }
+
+        const bucketCount = 16;
+        const bucketGeo = createPeltonBucketGeometry();
+        const stemGeo = new THREE.BoxGeometry(0.14, 0.14, 0.28);
+        const bucketInstanced = new THREE.InstancedMesh(bucketGeo, materials.peltonBucket, bucketCount);
+        bucketInstanced.castShadow = true;
+        bucketInstanced.receiveShadow = true;
+        const stemInstanced = new THREE.InstancedMesh(stemGeo, materials.peltonRimDark, bucketCount);
+        stemInstanced.castShadow = true;
+
+        const dummy = new THREE.Object3D();
+        const mountRadius = 0.77;
+        for (let i = 0; i < bucketCount; i++) {
+          const theta = (i / bucketCount) * Math.PI * 2;
+          dummy.position.set(Math.cos(theta) * mountRadius, Math.sin(theta) * mountRadius, -0.01);
+          dummy.rotation.set(0, 0, theta - Math.PI / 2 - 0.24);
+          dummy.updateMatrix();
+          bucketInstanced.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(Math.cos(theta) * (mountRadius - 0.02), Math.sin(theta) * (mountRadius - 0.02), -0.01);
+          dummy.rotation.set(0, 0, theta - Math.PI / 2);
+          dummy.updateMatrix();
+          stemInstanced.setMatrixAt(i, dummy.matrix);
+        }
+        bucketInstanced.instanceMatrix.needsUpdate = true;
+        stemInstanced.instanceMatrix.needsUpdate = true;
+        bucketInstanced.computeBoundingSphere();
+        stemInstanced.computeBoundingSphere();
+
+        group.add(bucketInstanced, stemInstanced);
+        return { group };
+      }
+
+      // =========================================================
+      // 4. INTERNAL GEAR TRANSMISSION (1:5 SPEED MULTIPLIER)
+      // =========================================================
+      function createSpurGearGeometry(numTeeth, pitchRadius, thickness, boreRadius, lighteningHoles = 0) {
+        const mod = (2 * pitchRadius) / numTeeth;
+        const outerR = pitchRadius + 0.88 * mod;
+        const rootR = Math.max(boreRadius + 0.03, pitchRadius - 1.08 * mod);
+        const shape = new THREE.Shape();
+        const step = (Math.PI * 2) / numTeeth;
+
+        for (let i = 0; i < numTeeth; i++) {
+          const a = i * step;
+          const p0x = Math.cos(a - step * 0.29) * rootR;
+          const p0y = Math.sin(a - step * 0.29) * rootR;
+          if (i === 0) shape.moveTo(p0x, p0y);
+          else shape.lineTo(p0x, p0y);
+          shape.lineTo(Math.cos(a - step * 0.14) * outerR, Math.sin(a - step * 0.14) * outerR);
+          shape.lineTo(Math.cos(a + step * 0.14) * outerR, Math.sin(a + step * 0.14) * outerR);
+          shape.lineTo(Math.cos(a + step * 0.29) * rootR, Math.sin(a + step * 0.29) * rootR);
+          shape.lineTo(Math.cos(a + step * 0.5) * rootR, Math.sin(a + step * 0.5) * rootR);
+        }
+        shape.closePath();
+
+        const boreHole = new THREE.Path();
+        boreHole.absarc(0, 0, boreRadius, 0, Math.PI * 2, true);
+        shape.holes.push(boreHole);
+
+        if (lighteningHoles > 0 && rootR - boreRadius > 0.14) {
+          const holeRingR = (rootR + boreRadius) * 0.52;
+          const holeR = Math.min(0.068, (rootR - boreRadius) * 0.28);
+          for (let h = 0; h < lighteningHoles; h++) {
+            const ha = (h / lighteningHoles) * Math.PI * 2;
+            const hole = new THREE.Path();
+            hole.absarc(Math.cos(ha) * holeRingR, Math.sin(ha) * holeRingR, holeR, 0, Math.PI * 2, true);
+            shape.holes.push(hole);
+          }
+        }
+
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: thickness,
+          bevelEnabled: true,
+          bevelThickness: 0.008,
+          bevelSize: 0.006,
+          bevelSegments: 2,
+          curveSegments: 24,
+        });
+        geo.translate(0, 0, -thickness * 0.5);
+        return geo;
+      }
+
+      function createBallBearing(innerR, outerR, width, ballCount, materials) {
+        const bearing = new THREE.Group();
+        const outerShape = new THREE.Shape();
+        outerShape.absarc(0, 0, outerR, 0, Math.PI * 2, false);
+        const outerHole = new THREE.Path();
+        outerHole.absarc(0, 0, outerR - (outerR - innerR) * 0.28, 0, Math.PI * 2, true);
+        outerShape.holes.push(outerHole);
+        const outerGeo = new THREE.ExtrudeGeometry(outerShape, {
+          depth: width,
+          bevelEnabled: true,
+          bevelThickness: 0.004,
+          bevelSize: 0.004,
+          bevelSegments: 1,
+          curveSegments: 32,
+        });
+        outerGeo.translate(0, 0, -width * 0.5);
+        bearing.add(new THREE.Mesh(outerGeo, materials.gearWebDark));
+
+        const innerShape = new THREE.Shape();
+        innerShape.absarc(0, 0, innerR + (outerR - innerR) * 0.28, 0, Math.PI * 2, false);
+        const innerHole = new THREE.Path();
+        innerHole.absarc(0, 0, innerR, 0, Math.PI * 2, true);
+        innerShape.holes.push(innerHole);
+        const innerGeo = new THREE.ExtrudeGeometry(innerShape, {
+          depth: width,
+          bevelEnabled: true,
+          bevelThickness: 0.004,
+          bevelSize: 0.004,
+          bevelSegments: 1,
+          curveSegments: 32,
+        });
+        innerGeo.translate(0, 0, -width * 0.5);
+        bearing.add(new THREE.Mesh(innerGeo, materials.shaftChrome));
+
+        const ballOrbitR = (innerR + outerR) * 0.5;
+        const ballR = (outerR - innerR) * 0.21;
+        const ballGeo = new THREE.SphereGeometry(ballR, 14, 12);
+        const cageGeo = new THREE.TorusGeometry(ballOrbitR, ballR * 0.42, 8, 32);
+        bearing.add(new THREE.Mesh(cageGeo, materials.bearingBronze));
+
+        const balls = new THREE.InstancedMesh(ballGeo, materials.bearingBall, ballCount);
+        const dummy = new THREE.Object3D();
+        for (let i = 0; i < ballCount; i++) {
+          const a = (i / ballCount) * Math.PI * 2;
+          dummy.position.set(Math.cos(a) * ballOrbitR, Math.sin(a) * ballOrbitR, 0);
+          dummy.updateMatrix();
+          balls.setMatrixAt(i, dummy.matrix);
+        }
+        balls.instanceMatrix.needsUpdate = true;
+        balls.computeBoundingSphere();
+        bearing.add(balls);
+        return bearing;
+      }
+
+      function createTransmissionAssembly(materials) {
+        const group = new THREE.Group();
+        const Z1 = 40, R1 = 0.4;
+        const Z2 = 16, R2 = 0.16;
+        const Z3 = 32, R3 = (0.56 * 2 * Z3) / (Z3 + 16) / 2;
+        const Z4 = 16, R4 = 0.56 - R3;
+
+        const layX = 0.44;
+        const layY = Math.sqrt(0.56 * 0.56 - layX * layX);
+        const alpha = Math.atan2(layY, layX);
+
+        // Main Runner Shaft
+        const mainShaftGroup = new THREE.Group();
+        group.add(mainShaftGroup);
+        const mainShaftGeo = new THREE.CylinderGeometry(0.095, 0.095, 0.92, 32);
+        mainShaftGeo.rotateX(Math.PI / 2);
+        const mainShaftMesh = new THREE.Mesh(mainShaftGeo, materials.shaftChrome);
+        mainShaftMesh.position.z = -0.34;
+        mainShaftMesh.castShadow = true;
+        mainShaftGroup.add(mainShaftMesh);
+
+        const collarGeo = new THREE.CylinderGeometry(0.125, 0.125, 0.08, 24);
+        collarGeo.rotateX(Math.PI / 2);
+        const frontCollar = new THREE.Mesh(collarGeo, materials.bearingBronze);
+        frontCollar.position.z = -0.22;
+        const mainKey = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.04, 0.44), materials.gearWebDark);
+        mainKey.position.set(0, 0.092, -0.45);
+        mainShaftGroup.add(frontCollar, mainKey);
+
+        const bullGearMesh = new THREE.Mesh(createSpurGearGeometry(Z1, R1, 0.12, 0.095, 6), materials.gearSteel);
+        bullGearMesh.position.z = -0.52;
+        bullGearMesh.castShadow = true;
+        bullGearMesh.receiveShadow = true;
+        mainShaftGroup.add(bullGearMesh);
+
+        // Offset Countershaft
+        const layshaftGroup = new THREE.Group();
+        layshaftGroup.position.set(layX, layY, 0);
+        group.add(layshaftGroup);
+        const layShaftGeo = new THREE.CylinderGeometry(0.062, 0.062, 0.94, 24);
+        layShaftGeo.rotateX(Math.PI / 2);
+        const layShaftMesh = new THREE.Mesh(layShaftGeo, materials.shaftChrome);
+        layShaftMesh.position.z = -0.78;
+        layShaftMesh.castShadow = true;
+        const layKey = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.03, 0.65), materials.gearWebDark);
+        layKey.position.set(0, 0.06, -0.78);
+        layshaftGroup.add(layShaftMesh, layKey);
+
+        const pinion1Mesh = new THREE.Mesh(createSpurGearGeometry(Z2, R2, 0.125, 0.062, 0), materials.gearSteel);
+        pinion1Mesh.position.z = -0.52;
+        pinion1Mesh.castShadow = true;
+        const gear3Mesh = new THREE.Mesh(createSpurGearGeometry(Z3, R3, 0.115, 0.062, 5), materials.gearSteel);
+        gear3Mesh.position.z = -1.04;
+        gear3Mesh.castShadow = true;
+        layshaftGroup.add(pinion1Mesh, gear3Mesh);
+
+        // High-Speed Output Shaft
+        const highSpeedShaftGroup = new THREE.Group();
+        group.add(highSpeedShaftGroup);
+        const outShaftGeo = new THREE.CylinderGeometry(0.072, 0.072, 1.92, 28);
+        outShaftGeo.rotateX(Math.PI / 2);
+        const outShaftMesh = new THREE.Mesh(outShaftGeo, materials.shaftChrome);
+        outShaftMesh.position.z = -1.78;
+        outShaftMesh.castShadow = true;
+        highSpeedShaftGroup.add(outShaftMesh);
+
+        const pinion4Mesh = new THREE.Mesh(createSpurGearGeometry(Z4, R4, 0.12, 0.072, 0), materials.gearSteel);
+        pinion4Mesh.position.z = -1.04;
+        pinion4Mesh.castShadow = true;
+        const couplingGeo = new THREE.CylinderGeometry(0.145, 0.145, 0.09, 24);
+        couplingGeo.rotateX(Math.PI / 2);
+        const couplingMesh = new THREE.Mesh(couplingGeo, materials.bearingBronze);
+        couplingMesh.position.z = -1.36;
+        const outKey = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.032, 0.48), materials.gearWebDark);
+        outKey.position.set(0, 0.07, -1.35);
+        highSpeedShaftGroup.add(pinion4Mesh, couplingMesh, outKey);
+
+        // Bearings & Carrier
+        const b1 = createBallBearing(0.096, 0.185, 0.065, 12, materials); b1.position.set(0, 0, -0.28);
+        const b2 = createBallBearing(0.096, 0.175, 0.055, 12, materials); b2.position.set(0, 0, -0.74);
+        const b3 = createBallBearing(0.063, 0.13, 0.05, 10, materials); b3.position.set(layX, layY, -0.35);
+        const b4 = createBallBearing(0.063, 0.13, 0.05, 10, materials); b4.position.set(layX, layY, -1.21);
+        const b5 = createBallBearing(0.073, 0.155, 0.055, 10, materials); b5.position.set(0, 0, -1.26);
+        group.add(b1, b2, b3, b4, b5);
+
+        const bracketShape = new THREE.Shape();
+        bracketShape.absarc(0, 0, 0.84, Math.PI * 0.45, Math.PI * 1.92, false);
+        bracketShape.lineTo(0.24, -0.15);
+        bracketShape.absarc(0, 0, 0.175, Math.PI * 1.92, Math.PI * 0.45, true);
+        bracketShape.closePath();
+        const bracketGeo = new THREE.ExtrudeGeometry(bracketShape, {
+          depth: 0.04,
+          bevelEnabled: true,
+          bevelThickness: 0.005,
+          bevelSize: 0.005,
+          bevelSegments: 1,
+        });
+        bracketGeo.translate(0, 0, -0.76);
+        group.add(new THREE.Mesh(bracketGeo, materials.gearWebDark));
+
+        const phi12 = alpha + Math.PI + (Math.PI + Z1 * alpha) / Z2;
+        const alpha34 = alpha + Math.PI;
+        const phi34 = alpha34 + Math.PI + (Math.PI + Z3 * alpha34) / Z4;
+
+        const setRunnerAngle = (runnerAngle) => {
+          mainShaftGroup.rotation.z = runnerAngle;
+          const layAngle = -(Z1 / Z2) * runnerAngle + phi12;
+          layshaftGroup.rotation.z = layAngle;
+          highSpeedShaftGroup.rotation.z = -(Z3 / Z4) * layAngle + phi34;
+        };
+        setRunnerAngle(0);
+
+        return { group, setRunnerAngle };
+      }
+
+      // =========================================================
+      // 5. SYNCHRONOUS GENERATOR (STATOR + 8-POLE ROTOR)
+      // =========================================================
+      function createSlottedStatorArcGeometry(innerR, outerR, slotDepth, numTotalSlots, startAngle, arcLength, depth) {
+        const shape = new THREE.Shape();
+        const segments = 72;
+        for (let i = 0; i <= segments; i++) {
+          const a = startAngle + (i / segments) * arcLength;
+          const x = Math.cos(a) * outerR;
+          const y = Math.sin(a) * outerR;
+          if (i === 0) shape.moveTo(x, y);
+          else shape.lineTo(x, y);
+        }
+        const slotStep = (Math.PI * 2) / numTotalSlots;
+        const innerSegs = numTotalSlots * 4;
+        for (let i = innerSegs; i >= 0; i--) {
+          const a = startAngle + (i / innerSegs) * arcLength;
+          const mod = (((a % slotStep) + slotStep) % slotStep) / slotStep;
+          const r = mod > 0.28 && mod < 0.72 ? innerR + slotDepth : innerR;
+          shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        shape.closePath();
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth,
+          bevelEnabled: true,
+          bevelThickness: 0.005,
+          bevelSize: 0.004,
+          bevelSegments: 1,
+        });
+        geo.translate(0, 0, -depth * 0.5);
+        return geo;
+      }
+
+      function createGeneratorAssembly(materials) {
+        const group = new THREE.Group();
+        const genCenterZ = -2.06;
+        const keptStart = CUTAWAY_END_ANGLE;
+        const keptLength = Math.PI * 2 - CUTAWAY_SPAN_ANGLE;
+
+        const statorFixedMesh = new THREE.Mesh(
+          createSlottedStatorArcGeometry(0.405, 0.56, 0.075, 24, keptStart, keptLength, 0.72),
+          materials.statorLamination,
+        );
+        statorFixedMesh.position.z = genCenterZ;
+        statorFixedMesh.receiveShadow = true;
+        group.add(statorFixedMesh);
+
+        const statorCutGroup = new THREE.Group();
+        group.add(statorCutGroup);
+        const statorCutMat = materials.statorLamination.clone();
+        const statorCutMesh = new THREE.Mesh(
+          createSlottedStatorArcGeometry(0.405, 0.56, 0.075, 24, CUTAWAY_START_ANGLE, CUTAWAY_SPAN_ANGLE, 0.72),
+          statorCutMat,
+        );
+        statorCutMesh.position.z = genCenterZ;
+        statorCutGroup.add(statorCutMesh);
+
+        const numSlots = 24;
+        const coilBarGeo = new THREE.BoxGeometry(0.055, 0.036, 0.84);
+        const endLoopGeo = new THREE.TorusGeometry(0.052, 0.022, 10, 18, Math.PI);
+        const copperCutMat = materials.copperWinding.clone();
+
+        for (let i = 0; i < numSlots; i++) {
+          const a = (i / numSlots) * Math.PI * 2 + (Math.PI * 2) / (numSlots * 2);
+          let normA = a > Math.PI ? a - Math.PI * 2 : a;
+          const inCutaway = normA >= CUTAWAY_START_ANGLE - 0.05 && normA <= CUTAWAY_END_ANGLE + 0.05;
+          const targetGroup = inCutaway ? statorCutGroup : group;
+          const mat = inCutaway ? copperCutMat : materials.copperWinding;
+
+          const bar = new THREE.Mesh(coilBarGeo, mat);
+          bar.position.set(Math.cos(a) * 0.445, Math.sin(a) * 0.445, genCenterZ);
+          bar.rotation.z = a;
+          targetGroup.add(bar);
+
+          const frontLoop = new THREE.Mesh(endLoopGeo, mat);
+          frontLoop.position.set(Math.cos(a) * 0.46, Math.sin(a) * 0.46, genCenterZ + 0.39);
+          frontLoop.rotation.set(Math.PI / 2, a, 0);
+          targetGroup.add(frontLoop);
+
+          const rearLoop = new THREE.Mesh(endLoopGeo, mat);
+          rearLoop.position.set(Math.cos(a) * 0.46, Math.sin(a) * 0.46, genCenterZ - 0.39);
+          rearLoop.rotation.set(-Math.PI / 2, a, 0);
+          targetGroup.add(rearLoop);
+        }
+
+        // 8-Pole Rotor
+        const rotorGroup = new THREE.Group();
+        rotorGroup.position.z = genCenterZ;
+        group.add(rotorGroup);
+
+        const rotorHubGeo = new THREE.CylinderGeometry(0.195, 0.195, 0.68, 32);
+        rotorHubGeo.rotateX(Math.PI / 2);
+        const rotorHubMesh = new THREE.Mesh(rotorHubGeo, materials.rotorCore);
+        rotorHubMesh.castShadow = true;
+        rotorGroup.add(rotorHubMesh);
+
+        const clampRingGeo = new THREE.CylinderGeometry(0.22, 0.22, 0.035, 32);
+        clampRingGeo.rotateX(Math.PI / 2);
+        const c1 = new THREE.Mesh(clampRingGeo, materials.shaftChrome); c1.position.z = 0.35;
+        const c2 = new THREE.Mesh(clampRingGeo, materials.shaftChrome); c2.position.z = -0.35;
+        rotorGroup.add(c1, c2);
+
+        const poleNeckGeo = new THREE.BoxGeometry(0.11, 0.095, 0.64);
+        const poleShoeGeo = new THREE.BoxGeometry(0.045, 0.175, 0.65);
+        const fieldCoilGeo = new THREE.BoxGeometry(0.085, 0.145, 0.67);
+        const tipCapGeo = new THREE.BoxGeometry(0.016, 0.165, 0.64);
+
+        for (let p = 0; p < 8; p++) {
+          const polePivot = new THREE.Group();
+          polePivot.rotation.z = (p / 8) * Math.PI * 2;
+          const poleMat = p % 2 === 0 ? materials.poleNorth : materials.poleSouth;
+
+          const neck = new THREE.Mesh(poleNeckGeo, materials.rotorCore);
+          neck.position.x = 0.245;
+          const fieldCoil = new THREE.Mesh(fieldCoilGeo, materials.copperWinding);
+          fieldCoil.position.x = 0.245;
+          const shoe = new THREE.Mesh(poleShoeGeo, poleMat);
+          shoe.position.x = 0.335;
+          shoe.castShadow = true;
+          const tipCap = new THREE.Mesh(tipCapGeo, materials.shaftChrome);
+          tipCap.position.x = 0.362;
+
+          polePivot.add(neck, fieldCoil, shoe, tipCap);
+          rotorGroup.add(polePivot);
+        }
+
+        const fanGroup = new THREE.Group();
+        fanGroup.position.z = -0.52;
+        const fanHubGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.06, 24);
+        fanHubGeo.rotateX(Math.PI / 2);
+        fanGroup.add(new THREE.Mesh(fanHubGeo, materials.gearWebDark));
+        const bladeGeo = new THREE.BoxGeometry(0.24, 0.014, 0.08);
+        for (let b = 0; b < 10; b++) {
+          const ba = (b / 10) * Math.PI * 2;
+          const blade = new THREE.Mesh(bladeGeo, materials.peltonHubFace);
+          blade.position.set(Math.cos(ba) * 0.24, Math.sin(ba) * 0.24, 0);
+          blade.rotation.set(0.45, 0, ba);
+          fanGroup.add(blade);
+        }
+        rotorGroup.add(fanGroup);
+
+        return {
+          group,
+          setRotorAngle: (angle) => {
+            rotorGroup.rotation.z = angle;
+          },
+          setCutawayAmount: (amount) => {
+            const opacity = 1 - THREE.MathUtils.clamp(amount, 0, 1);
+            if (opacity <= 0.03) {
+              statorCutGroup.visible = false;
+            } else {
+              statorCutGroup.visible = true;
+              const isTrans = opacity < 0.99;
+              statorCutMat.transparent = isTrans;
+              statorCutMat.opacity = opacity;
+              statorCutMat.depthWrite = !isTrans;
+              copperCutMat.transparent = isTrans;
+              copperCutMat.opacity = opacity;
+              copperCutMat.depthWrite = !isTrans;
+            }
+          },
+        };
+      }
+
+      // =========================================================
+      // 6. BLUE-GRAY SHROUD & FINNED GENERATOR HOUSING
+      // =========================================================
+      function createThickShellSector(outerPoints, wallThickness, startAngle, spanAngle, segments = 48) {
+        const profile = [];
+        for (let i = 0; i < outerPoints.length; i++) {
+          profile.push(new THREE.Vector2(outerPoints[i][0], outerPoints[i][1]));
+        }
+        for (let i = outerPoints.length - 1; i >= 0; i--) {
+          profile.push(new THREE.Vector2(Math.max(0.14, outerPoints[i][0] - wallThickness), outerPoints[i][1]));
+        }
+        profile.push(new THREE.Vector2(outerPoints[0][0], outerPoints[0][1]));
+
+        const geo = new THREE.LatheGeometry(profile, segments, startAngle + Math.PI / 2, spanAngle);
+        geo.rotateX(Math.PI / 2);
+        geo.computeVertexNormals();
+        return geo;
+      }
+
+      function createRadialCutCapGeometry(outerPoints, wallThickness, angle) {
+        const shape = new THREE.Shape();
+        shape.moveTo(outerPoints[0][0], outerPoints[0][1]);
+        for (let i = 1; i < outerPoints.length; i++) {
+          shape.lineTo(outerPoints[i][0], outerPoints[i][1]);
+        }
+        for (let i = outerPoints.length - 1; i >= 0; i--) {
+          shape.lineTo(Math.max(0.14, outerPoints[i][0] - wallThickness), outerPoints[i][1]);
+        }
+        shape.closePath();
+        const geo = new THREE.ShapeGeometry(shape);
+        geo.rotateX(Math.PI / 2);
+        geo.rotateZ(angle);
+        return geo;
+      }
+
+      function createHousingAssembly(materials) {
+        const group = new THREE.Group();
+        const keptStart = CUTAWAY_END_ANGLE;
+        const keptSpan = Math.PI * 2 - CUTAWAY_SPAN_ANGLE;
+
+        // Front Shroud
+        const shroudProfile = [
+          [0.84, -0.19],
+          [0.91, -0.25],
+          [0.945, -0.45],
+          [0.945, -1.12],
+          [0.9, -1.3],
+          [0.77, -1.41],
+          [0.62, -1.48],
+        ];
+        const shroudFixedMesh = new THREE.Mesh(
+          createThickShellSector(shroudProfile, 0.055, keptStart, keptSpan, 56),
+          materials.housingBlueGray,
+        );
+        shroudFixedMesh.castShadow = true;
+        shroudFixedMesh.receiveShadow = true;
+        group.add(shroudFixedMesh);
+
+        const shroudCutFaceGroup = new THREE.Group();
+        const capStartGeo = createRadialCutCapGeometry(shroudProfile, 0.055, CUTAWAY_START_ANGLE);
+        const capEndGeo = createRadialCutCapGeometry(shroudProfile, 0.055, CUTAWAY_END_ANGLE);
+        shroudCutFaceGroup.add(
+          new THREE.Mesh(capStartGeo, materials.sectionCutFace),
+          new THREE.Mesh(capEndGeo, materials.sectionCutFace),
+          new THREE.LineSegments(new THREE.EdgesGeometry(capStartGeo, 20), materials.cadCutEdgeLine),
+          new THREE.LineSegments(new THREE.EdgesGeometry(capEndGeo, 20), materials.cadCutEdgeLine),
+        );
+        group.add(shroudCutFaceGroup);
+
+        const shroudCutMesh = new THREE.Mesh(
+          createThickShellSector(shroudProfile, 0.055, CUTAWAY_START_ANGLE, CUTAWAY_SPAN_ANGLE, 32),
+          materials.housingShroudCutaway,
+        );
+        shroudCutMesh.castShadow = true;
+        shroudCutMesh.renderOrder = 4;
+        group.add(shroudCutMesh);
+
+        // Rear Finned Generator Barrel
+        const genBarrelProfile = [
+          [0.62, -1.48],
+          [0.62, -2.62],
+        ];
+        const genFixedMesh = new THREE.Mesh(
+          createThickShellSector(genBarrelProfile, 0.05, keptStart, keptSpan, 48),
+          materials.housingBlueGray,
+        );
+        genFixedMesh.castShadow = true;
+        genFixedMesh.receiveShadow = true;
+        group.add(genFixedMesh);
+
+        const genCutFaceGroup = new THREE.Group();
+        genCutFaceGroup.add(
+          new THREE.Mesh(createRadialCutCapGeometry(genBarrelProfile, 0.05, CUTAWAY_START_ANGLE), materials.sectionCutFace),
+          new THREE.Mesh(createRadialCutCapGeometry(genBarrelProfile, 0.05, CUTAWAY_END_ANGLE), materials.sectionCutFace),
+        );
+        group.add(genCutFaceGroup);
+
+        const genCutawayGroup = new THREE.Group();
+        group.add(genCutawayGroup);
+        const genCutMesh = new THREE.Mesh(
+          createThickShellSector(genBarrelProfile, 0.05, CUTAWAY_START_ANGLE, CUTAWAY_SPAN_ANGLE, 28),
+          materials.housingGenCutaway,
+        );
+        genCutMesh.renderOrder = 5;
+        genCutawayGroup.add(genCutMesh);
+
+        const finGeo = new THREE.BoxGeometry(0.085, 0.022, 1.06);
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * Math.PI * 2;
+          const normA = a > Math.PI ? a - Math.PI * 2 : a;
+          if (normA > -2.0 && normA < -1.1) continue;
+          const inCutaway = normA >= CUTAWAY_START_ANGLE - 0.02 && normA <= CUTAWAY_END_ANGLE + 0.02;
+          const finMesh = new THREE.Mesh(
+            finGeo,
+            inCutaway ? materials.housingGenCutaway : materials.housingBlueGray,
+          );
+          finMesh.position.set(Math.cos(a) * 0.65, Math.sin(a) * 0.65, -2.05);
+          finMesh.rotation.z = a;
+          finMesh.castShadow = !inCutaway;
+          if (inCutaway) {
+            finMesh.renderOrder = 5;
+            genCutawayGroup.add(finMesh);
+          } else {
+            group.add(finMesh);
+          }
+        }
+
+        // Top Terminal Box with SI Relief
+        const terminalGroup = new THREE.Group();
+        terminalGroup.position.set(0, 0.66, -1.96);
+        genCutawayGroup.add(terminalGroup);
+        const boxBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.42), materials.housingGenCutaway);
+        boxBase.position.y = 0.04;
+        const boxLid = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.04, 0.45), materials.housingGenCutaway);
+        boxLid.position.y = 0.13;
+        const reliefBarGeo = new THREE.BoxGeometry(0.18, 0.015, 0.035);
+        const s1 = new THREE.Mesh(reliefBarGeo, materials.housingGenCutaway); s1.position.set(-0.04, 0.155, -0.06);
+        const s2 = new THREE.Mesh(reliefBarGeo, materials.housingGenCutaway); s2.position.set(-0.04, 0.155, 0.06);
+        const iBar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.015, 0.16), materials.housingGenCutaway); iBar.position.set(0.09, 0.155, 0);
+        terminalGroup.add(boxBase, boxLid, s1, s2, iBar);
+
+        // Mounting Feet
+        const footGeo = new THREE.BoxGeometry(0.24, 0.12, 0.92);
+        const footWebGeo = new THREE.BoxGeometry(0.14, 0.18, 0.78);
+        [-0.42, 0.42].forEach((fx) => {
+          const footPad = new THREE.Mesh(footGeo, materials.housingBlueGray);
+          footPad.position.set(fx, -0.71, -2.04);
+          footPad.castShadow = true;
+          footPad.receiveShadow = true;
+          const footWeb = new THREE.Mesh(footWebGeo, materials.housingBlueGray);
+          footWeb.position.set(fx * 0.88, -0.59, -2.04);
+          group.add(footPad, footWeb);
+        });
+
+        // Rear Domed Fan Cowl
+        const cowlProfile = [
+          [0.62, -2.62],
+          [0.62, -2.84],
+          [0.57, -2.97],
+          [0.44, -3.05],
+          [0.2, -3.08],
+        ];
+        const cowlFixedMesh = new THREE.Mesh(
+          createThickShellSector(cowlProfile, 0.045, keptStart, keptSpan, 40),
+          materials.housingBlueGray,
+        );
+        cowlFixedMesh.castShadow = true;
+        group.add(cowlFixedMesh);
+
+        const cowlCutMesh = new THREE.Mesh(
+          createThickShellSector(cowlProfile, 0.045, CUTAWAY_START_ANGLE, CUTAWAY_SPAN_ANGLE, 24),
+          materials.housingGenCutaway,
+        );
+        cowlCutMesh.renderOrder = 5;
+        genCutawayGroup.add(cowlCutMesh);
+
+        const rearCapGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.045, 24);
+        rearCapGeo.rotateX(Math.PI / 2);
+        const rearCapMesh = new THREE.Mesh(rearCapGeo, materials.housingBlueGray);
+        rearCapMesh.position.z = -3.07;
+        group.add(rearCapMesh);
+
+        return {
+          group,
+          setShroudCutaway: (amount) => {
+            const t = THREE.MathUtils.clamp(amount, 0, 1);
+            shroudCutFaceGroup.visible = t > 0.04;
+            const opacity = THREE.MathUtils.lerp(1.0, 0.08, t);
+            if (opacity <= 0.1) {
+              shroudCutMesh.visible = false;
+            } else {
+              shroudCutMesh.visible = true;
+              const isTrans = opacity < 0.99;
+              materials.housingShroudCutaway.transparent = isTrans;
+              materials.housingShroudCutaway.opacity = opacity;
+              materials.housingShroudCutaway.depthWrite = !isTrans;
+            }
+          },
+          setGeneratorCutaway: (amount) => {
+            const t = THREE.MathUtils.clamp(amount, 0, 1);
+            genCutFaceGroup.visible = t > 0.04;
+            const opacity = THREE.MathUtils.lerp(1.0, 0.08, t);
+            if (opacity <= 0.1) {
+              genCutawayGroup.visible = false;
+            } else {
+              genCutawayGroup.visible = true;
+              const isTrans = opacity < 0.99;
+              materials.housingGenCutaway.transparent = isTrans;
+              materials.housingGenCutaway.opacity = opacity;
+              materials.housingGenCutaway.depthWrite = !isTrans;
+            }
+          },
+        };
+      }
+
+      // =========================================================
+      // 7. TANGENTIAL WATER JET & DEFLECTED TWIN-CUP SPRAY
+      // =========================================================
+      const _dummy = new THREE.Object3D();
+
+      function createWaterJetAssembly(materials) {
+        const group = new THREE.Group();
+        const impactY = -1.14;
+        const nozzleTipX = -1.58;
+        const impactX = -0.08;
+        const jetLength = impactX - nozzleTipX;
+
+        const nozzleProfile = [
+          new THREE.Vector2(0.14, 0.0),
+          new THREE.Vector2(0.14, 0.22),
+          new THREE.Vector2(0.095, 0.34),
+          new THREE.Vector2(0.055, 0.44),
+          new THREE.Vector2(0.036, 0.44),
+          new THREE.Vector2(0.036, 0.0),
+        ];
+        const nozzleGeo = new THREE.LatheGeometry(nozzleProfile, 28);
+        nozzleGeo.rotateZ(-Math.PI / 2);
+        const nozzleMesh = new THREE.Mesh(nozzleGeo, materials.nozzleSteel);
+        nozzleMesh.position.set(nozzleTipX - 0.44, impactY, 0);
+        nozzleMesh.castShadow = true;
+        group.add(nozzleMesh);
+
+        const collarGeo = new THREE.CylinderGeometry(0.155, 0.155, 0.06, 24);
+        collarGeo.rotateZ(Math.PI / 2);
+        const collarMesh = new THREE.Mesh(collarGeo, materials.bearingBronze);
+        collarMesh.position.set(nozzleTipX - 0.34, impactY, 0);
+        group.add(collarMesh);
+
+        const jetOuterGeo = new THREE.CylinderGeometry(0.044, 0.036, jetLength, 20, 16, true);
+        jetOuterGeo.rotateZ(-Math.PI / 2);
+        const jetCoreGeo = new THREE.CylinderGeometry(0.022, 0.018, jetLength, 14, 1);
+        jetCoreGeo.rotateZ(-Math.PI / 2);
+
+        const jetOuterMesh = new THREE.Mesh(jetOuterGeo, materials.waterJet);
+        jetOuterMesh.position.set(nozzleTipX + jetLength * 0.5, impactY, 0);
+        jetOuterMesh.renderOrder = 6;
+        const jetCoreMesh = new THREE.Mesh(jetCoreGeo, materials.waterCore);
+        jetCoreMesh.position.set(nozzleTipX + jetLength * 0.5, impactY, 0);
+        jetCoreMesh.renderOrder = 6;
+        group.add(jetOuterMesh, jetCoreMesh);
+
+        const ringCount = 8;
+        const ringGeo = new THREE.TorusGeometry(0.044, 0.007, 8, 20);
+        ringGeo.rotateY(Math.PI / 2);
+        const jetRings = new THREE.InstancedMesh(ringGeo, materials.waterCore, ringCount);
+        jetRings.frustumCulled = false;
+        jetRings.renderOrder = 7;
+        group.add(jetRings);
+
+        const dropletCount = 120;
+        const dropletsMesh = new THREE.InstancedMesh(
+          new THREE.SphereGeometry(0.022, 8, 8),
+          materials.waterDroplet,
+          dropletCount,
+        );
+        dropletsMesh.frustumCulled = false;
+        dropletsMesh.renderOrder = 7;
+        group.add(dropletsMesh);
+
+        const dropletStates = [];
+        for (let i = 0; i < dropletCount; i++) {
+          dropletStates.push({
+            t: Math.random(),
+            side: i % 2 === 0 ? 1 : -1,
+            speed: 1.3 + Math.random() * 1.1,
+            spreadY: (Math.random() - 0.35) * 0.65,
+            spreadX: -0.45 - Math.random() * 0.85,
+            scale: 0.55 + Math.random() * 0.95,
+          });
+        }
+
+        let flowPhase = 0;
+        let activeIntensity = 1;
+
+        return {
+          group,
+          setActive: (active, intensity = 1) => {
+            activeIntensity = active ? THREE.MathUtils.clamp(intensity, 0, 1) : 0;
+            group.visible = activeIntensity > 0.02;
+            jetOuterMesh.scale.set(1, activeIntensity, activeIntensity);
+            jetCoreMesh.scale.set(1, activeIntensity, activeIntensity);
+          },
+          update: (delta, jetSpeedFactor) => {
+            if (!group.visible) return;
+            const rate = Math.max(0.15, jetSpeedFactor) * activeIntensity;
+            flowPhase = (flowPhase + delta * 3.8 * rate) % 1;
+
+            for (let i = 0; i < ringCount; i++) {
+              const u = (i / ringCount + flowPhase) % 1;
+              const rScale = (0.85 + 0.25 * u) * activeIntensity;
+              _dummy.position.set(nozzleTipX + u * jetLength, impactY, 0);
+              _dummy.rotation.set(0, 0, 0);
+              _dummy.scale.set(1, rScale, rScale);
+              _dummy.updateMatrix();
+              jetRings.setMatrixAt(i, _dummy.matrix);
+            }
+            jetRings.instanceMatrix.needsUpdate = true;
+
+            for (let i = 0; i < dropletCount; i++) {
+              const d = dropletStates[i];
+              d.t = (d.t + delta * d.speed * rate) % 1;
+              const life = d.t;
+              const z = d.side * (0.08 + life * 0.72);
+              const x = impactX + d.spreadX * life + 0.14 * (1 - life);
+              const y = impactY + d.spreadY * life - 0.55 * life * life;
+              const fadeScale = d.scale * Math.sin(life * Math.PI) * activeIntensity;
+              _dummy.position.set(x, y, z);
+              _dummy.rotation.set(0, 0, 0);
+              _dummy.scale.set(fadeScale * 1.4, fadeScale * 0.9, fadeScale * 0.9);
+              _dummy.updateMatrix();
+              dropletsMesh.setMatrixAt(i, _dummy.matrix);
+            }
+            dropletsMesh.instanceMatrix.needsUpdate = true;
+          },
+        };
+      }
+
+      // =========================================================
+      // 8. MAIN SCENE CONTROLLER & UI WIRING
+      // =========================================================
+      const _desiredCamPos = new THREE.Vector3();
+      const _desiredTarget = new THREE.Vector3();
+
+      function detectSoftwareGl() {
+        const probe = document.createElement('canvas');
+        const gl = probe.getContext('webgl2');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      }
+
+      function createContactShadowTexture() {
+        const size = 256;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const grad = ctx.createRadialGradient(size * 0.5, size * 0.5, size * 0.05, size * 0.5, size * 0.5, size * 0.48);
+        grad.addColorStop(0, 'rgba(15, 23, 42, 0.20)');
+        grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.07)');
+        grad.addColorStop(1, 'rgba(15, 23, 42, 0.0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        return tex;
+      }
+
+      const mount = document.getElementById('canvas-mount');
+      const fallbackEl = document.getElementById('context-fallback');
+      const isSoftwareGl = detectSoftwareGl();
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: true,
+      });
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(mount.clientWidth, mount.clientHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.setClearColor(0xffffff, 1);
+      mount.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xffffff);
+      scene.fog = new THREE.Fog(0xffffff, 18, 42);
+
+      const camera = new THREE.PerspectiveCamera(40, mount.clientWidth / mount.clientHeight, 0.1, 100);
+      camera.position.set(...TURBINE_MODES.mode1.camera.position);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.target.set(...TURBINE_MODES.mode1.camera.target);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 1.45;
+      controls.maxDistance = 11;
+      controls.maxPolarAngle = Math.PI * 0.88;
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmremGenerator.dispose();
+
+      // Studio 3-Point Lighting
+      const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.55);
+      keyLight.position.set(5.5, 7.5, 5.5);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 22;
+      keyLight.shadow.camera.left = -3.8;
+      keyLight.shadow.camera.right = 3.8;
+      keyLight.shadow.camera.top = 3.8;
+      keyLight.shadow.camera.bottom = -3.8;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.02;
+      scene.add(keyLight);
+
+      const hemiLight = new THREE.HemisphereLight(0xeef6ff, 0xe2e8f0, 0.95);
+      hemiLight.position.set(0, 10, 0);
+      scene.add(hemiLight);
+
+      const rimLight = new THREE.DirectionalLight(0xe0f2fe, 0.85);
+      rimLight.position.set(-5.0, 4.0, -5.5);
+      scene.add(rimLight);
+
+      if (!isSoftwareGl) {
+        RectAreaLightUniformsLib.init();
+        const softbox = new THREE.RectAreaLight(0xffffff, 2.2, 5, 3);
+        softbox.position.set(2.5, 4.5, 2.5);
+        softbox.lookAt(0, 0, -1.0);
+        scene.add(softbox);
+      }
+
+      // Ground Contact Shadow Planes
+      const contactPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(5.6, 7.2),
+        new THREE.MeshBasicMaterial({
+          map: createContactShadowTexture(),
+          transparent: true,
+          depthWrite: false,
+          opacity: 0.75,
+        }),
+      );
+      contactPlane.rotation.x = -Math.PI / 2;
+      contactPlane.position.set(0, -1.52, -1.1);
+      scene.add(contactPlane);
+
+      const shadowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(16, 16),
+        new THREE.ShadowMaterial({ opacity: 0.08 }),
+      );
+      shadowPlane.rotation.x = -Math.PI / 2;
+      shadowPlane.position.set(0, -1.5, -1.0);
+      shadowPlane.receiveShadow = true;
+      scene.add(shadowPlane);
+
+      // Build Composite Turbine
+      const materials = createTurbineMaterials(renderer.capabilities.getMaxAnisotropy(), isSoftwareGl);
+      const runner = createPeltonRunner(materials);
+      const housing = createHousingAssembly(materials);
+      const transmission = createTransmissionAssembly(materials);
+      const generator = createGeneratorAssembly(materials);
+      const waterJet = createWaterJetAssembly(materials);
+
+      const turbineRoot = new THREE.Group();
+      turbineRoot.add(runner.group, housing.group, transmission.group, generator.group, waterJet.group);
+      scene.add(turbineRoot);
+
+      if (!isSoftwareGl) renderer.compile(scene, camera);
+
+      // State
+      let currentMode = 'mode1';
+      let playing = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let speedMultiplier = 1;
+      let shroudCutawayTarget = 0;
+      let shroudCutawayCurrent = 0;
+      let generatorCutawayTarget = 0;
+      let generatorCutawayCurrent = 0;
+      let cameraTransitionActive = false;
+      let userInterruptedCamera = false;
+      let runnerAngle = 0;
+      let driveAngle = 0;
+      let integralElapsed = 0;
+      let lastTelemetryEmit = 0;
+
+      controls.addEventListener('start', () => {
+        cameraTransitionActive = false;
+        userInterruptedCamera = true;
+      });
+
+      // DOM Refs
+      const rpmRunnerEl = document.getElementById('rpm-runner');
+      const rpmGeneratorEl = document.getElementById('rpm-generator');
+      const modeTitleEl = document.getElementById('mode-title');
+      const modeStageEl = document.getElementById('mode-stage');
+      const modeDescEl = document.getElementById('mode-desc');
+      const cutawaySlider = document.getElementById('cutaway-slider');
+      const cutawayPct = document.getElementById('cutaway-pct');
+      const btnPlay = document.getElementById('btn-play');
+      const dockWrapper = document.getElementById('dock-wrapper');
+      const dockToggle = document.getElementById('dock-toggle');
+      const dockToggleText = document.getElementById('dock-toggle-text');
+      const modeTabs = document.querySelectorAll('.mode-tab');
+      const speedBtns = document.querySelectorAll('.speed-btn');
+
+      function updatePlayButton() {
+        btnPlay.textContent = playing ? 'Pausar' : 'Reanudar';
+      }
+      updatePlayButton();
+
+      function setMode(modeId, immediate = false) {
+        currentMode = modeId;
+        const cfg = TURBINE_MODES[modeId];
+        shroudCutawayTarget = cfg.shroudCutaway;
+        generatorCutawayTarget = cfg.generatorCutaway;
+        userInterruptedCamera = false;
+        cameraTransitionActive = !immediate;
+        if (modeId === 'integral') integralElapsed = 0;
+
+        const poleEmissive = cfg.highlightGenerator ? 0.18 : 0.0;
+        materials.poleNorth.emissive.setHex(0xb94a3e);
+        materials.poleNorth.emissiveIntensity = poleEmissive;
+        materials.poleSouth.emissive.setHex(0x34679a);
+        materials.poleSouth.emissiveIntensity = poleEmissive;
+
+        modeTabs.forEach((tab) => {
+          const active = tab.dataset.mode === modeId;
+          tab.classList.toggle('active', active);
+          tab.setAttribute('aria-selected', String(active));
+        });
+
+        modeTitleEl.textContent = cfg.title;
+        modeDescEl.textContent = cfg.description;
+        const pct = Math.round(Math.max(cfg.shroudCutaway, cfg.generatorCutaway) * 100);
+        cutawaySlider.value = String(pct);
+        cutawayPct.textContent = `${pct}%`;
+
+        if (immediate) {
+          shroudCutawayCurrent = shroudCutawayTarget;
+          generatorCutawayCurrent = generatorCutawayTarget;
+          housing.setShroudCutaway(shroudCutawayCurrent);
+          housing.setGeneratorCutaway(generatorCutawayCurrent);
+          generator.setCutawayAmount(generatorCutawayCurrent);
+          waterJet.setActive(cfg.showWaterJet, 1);
+        }
+      }
+
+      modeTabs.forEach((tab) => {
+        tab.addEventListener('click', () => setMode(tab.dataset.mode));
+      });
+
+      btnPlay.addEventListener('click', () => {
+        playing = !playing;
+        updatePlayButton();
+      });
+
+      speedBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          speedMultiplier = Number(btn.dataset.speed);
+          speedBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      cutawaySlider.addEventListener('input', (e) => {
+        const v = Number(e.target.value) / 100;
+        cutawayPct.textContent = `${Math.round(v * 100)}%`;
+        if (currentMode === 'mode2') {
+          shroudCutawayTarget = v;
+          generatorCutawayTarget = v * 0.4;
+        } else if (currentMode === 'mode3') {
+          shroudCutawayTarget = v * 0.35;
+          generatorCutawayTarget = v;
+        } else {
+          shroudCutawayTarget = v;
+          generatorCutawayTarget = v;
+        }
+      });
+
+      document.getElementById('btn-reset').addEventListener('click', () => {
+        userInterruptedCamera = false;
+        cameraTransitionActive = true;
+        if (currentMode === 'integral') integralElapsed = 0;
+      });
+
+      let collapsed = false;
+      function toggleDock() {
+        collapsed = !collapsed;
+        dockWrapper.classList.toggle('collapsed', collapsed);
+        dockToggle.setAttribute('aria-expanded', String(!collapsed));
+        dockToggleText.textContent = collapsed ? '▴ Mostrar controles (H)' : '▾ Ocultar controles';
+      }
+      dockToggle.addEventListener('click', toggleDock);
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target instanceof HTMLInputElement) return;
+        if (e.key === 'h' || e.key === 'H') toggleDock();
+        else if (e.key === ' ') {
+          e.preventDefault();
+          playing = !playing;
+          updatePlayButton();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = mount.clientWidth / Math.max(1, mount.clientHeight);
+        camera.updateProjectionMatrix();
+        renderer.setSize(mount.clientWidth, mount.clientHeight);
+      });
+
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        fallbackEl.style.display = 'flex';
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        fallbackEl.style.display = 'none';
+      });
+
+      setMode('mode1', true);
+
+      let lastTimestamp = performance.now();
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        const poll = () => {
+          const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (state === gl.UNSIGNALED) window.setTimeout(poll, 5);
+          else {
+            if (sync) gl.deleteSync(sync);
+            window.setTimeout(cb, 80);
+          }
+        };
+        window.setTimeout(poll, 5);
+      }
+
+      function tick() {
+        const now = performance.now();
+        const rawDelta = Math.min((now - lastTimestamp) / 1000, 0.08);
+        lastTimestamp = now;
+        const delta = playing ? rawDelta * speedMultiplier : 0;
+        const cfg = TURBINE_MODES[currentMode];
+
+        shroudCutawayCurrent = THREE.MathUtils.damp(shroudCutawayCurrent, shroudCutawayTarget, 7.5, rawDelta);
+        generatorCutawayCurrent = THREE.MathUtils.damp(generatorCutawayCurrent, generatorCutawayTarget, 7.5, rawDelta);
+        housing.setShroudCutaway(shroudCutawayCurrent);
+        housing.setGeneratorCutaway(generatorCutawayCurrent);
+        generator.setCutawayAmount(generatorCutawayCurrent);
+
+        if (cameraTransitionActive && !userInterruptedCamera) {
+          if (currentMode === 'integral') {
+            const sweep = Math.min(1, integralElapsed / 7.5);
+            const angleOffset = Math.sin(sweep * Math.PI) * 0.35;
+            _desiredCamPos.set(
+              cfg.camera.position[0] - angleOffset * 1.1,
+              cfg.camera.position[1] - sweep * 0.25,
+              cfg.camera.position[2] - sweep * 1.45,
+            );
+            _desiredTarget.set(cfg.camera.target[0], cfg.camera.target[1], THREE.MathUtils.lerp(-0.4, -1.45, sweep));
+          } else {
+            _desiredCamPos.set(...cfg.camera.position);
+            _desiredTarget.set(...cfg.camera.target);
+          }
+
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredCamPos.x, 5.5, rawDelta);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredCamPos.y, 5.5, rawDelta);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredCamPos.z, 5.5, rawDelta);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, _desiredTarget.x, 5.5, rawDelta);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, _desiredTarget.y, 5.5, rawDelta);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, _desiredTarget.z, 5.5, rawDelta);
+
+          if (
+            currentMode !== 'integral' &&
+            camera.position.distanceTo(_desiredCamPos) < 0.012 &&
+            controls.target.distanceTo(_desiredTarget) < 0.012
+          ) {
+            cameraTransitionActive = false;
+          }
+        }
+        controls.update();
+
+        let runnerFactor = 1.0;
+        let driveFactor = cfg.spinInternalDrive ? 1.0 : 0.0;
+        let jetFactor = cfg.showWaterJet ? 1.0 : 0.0;
+        let stageText = '';
+
+        if (currentMode === 'integral') {
+          integralElapsed += delta;
+          const t = integralElapsed;
+          jetFactor = THREE.MathUtils.smoothstep(t, 0.0, 0.8);
+          runnerFactor = THREE.MathUtils.smoothstep(t, 0.25, 2.2);
+          driveFactor = THREE.MathUtils.smoothstep(t, 1.8, 4.2);
+          stageText =
+            t < 2.0
+              ? '1 · Chorro tangencial sobre cucharas'
+              : t < 4.5
+                ? '2 · Par de giro y multiplicación 1:5'
+                : '3 · Generación síncrona en rotor';
+        } else if (currentMode === 'mode1') {
+          stageText = 'Rodete Pelton activo · Eje interno en reposo';
+        } else if (currentMode === 'mode2') {
+          stageText = 'Transmisión multiplicadora 1:5 activa';
+        } else {
+          stageText = 'Rotor de 8 polos en giro dentro del estator';
+        }
+
+        if (delta > 0) {
+          runnerAngle += delta * 1.55 * runnerFactor;
+          if (cfg.spinInternalDrive) driveAngle += delta * 1.55 * driveFactor;
+        }
+
+        runner.group.rotation.z = runnerAngle;
+        const activeDriveAngle = cfg.spinInternalDrive ? driveAngle : 0;
+        transmission.setRunnerAngle(activeDriveAngle);
+        generator.setRotorAngle(activeDriveAngle * 5.0);
+
+        waterJet.setActive(cfg.showWaterJet, jetFactor);
+        waterJet.update(delta, runnerFactor);
+
+        if (now - lastTelemetryEmit > 100) {
+          lastTelemetryEmit = now;
+          const mul = playing ? speedMultiplier : 0;
+          rpmRunnerEl.textContent = String(Math.round(240 * runnerFactor * mul));
+          rpmGeneratorEl.textContent = String(
+            Math.round(240 * 5.0 * driveFactor * (cfg.spinInternalDrive ? 1 : 0) * mul),
+          );
+          modeStageEl.textContent = stageText;
+        }
+
+        renderer.render(scene, camera);
+        if (isSoftwareGl) afterDraw(tick);
+        else requestAnimationFrame(tick);
+      }
+
+      tick();
+    </script>
+  </body>
+</html>
